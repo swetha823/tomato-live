@@ -1,4 +1,5 @@
 
+
 import os
 
 from sqlalchemy import create_engine
@@ -9,19 +10,27 @@ DATABASE_URL = os.getenv(
     "sqlite:///./tomato_live.db"
 )
 
+# Force PostgreSQL to use the installed psycopg2 driver
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace(
         "postgres://",
-        "postgresql://",
+        "postgresql+psycopg2://",
         1
     )
 
-if DATABASE_URL.startswith("postgresql+psycopg://"):
+elif DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = DATABASE_URL.replace(
+        "postgresql://",
+        "postgresql+psycopg2://",
+        1
+    )
+
+elif DATABASE_URL.startswith("postgresql+psycopg://"):
     DATABASE_URL = DATABASE_URL.replace(
         "postgresql+psycopg://",
         "postgresql+psycopg2://",
         1
-    )    
+    )
 
 connect_args = {}
 
