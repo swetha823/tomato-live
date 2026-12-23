@@ -16,6 +16,13 @@ if DATABASE_URL.startswith("postgres://"):
         1
     )
 
+if DATABASE_URL.startswith("postgresql+psycopg://"):
+    DATABASE_URL = DATABASE_URL.replace(
+        "postgresql+psycopg://",
+        "postgresql+psycopg2://",
+        1
+    )    
+
 connect_args = {}
 
 if DATABASE_URL.startswith("sqlite"):
