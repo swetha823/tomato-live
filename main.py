@@ -15,12 +15,41 @@ from payments import router as payments_router
 from tracking import router as tracking_router
 from ai_support import router as ai_support_router
 from eval_api import router as eval_router
+import threading
+from contextlib import asynccontextmanager
+from dispatch_worker import run_worker
 
 app = FastAPI(
     title="Tomato Live",
     description="Food Order Dispatch and Live Tracking Backend",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan
 )
+
+worker_stop_event = threading.Event()
+worker_thread = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global worker_thread
+
+    worker_stop_event.clear()
+
+    worker_thread = threading.Thread(
+        target=run_worker,
+        args=(worker_stop_event,),
+        daemon=True
+    )
+
+    worker_thread.start()
+
+    yield
+
+    worker_stop_event.set()
+
+    if worker_thread:
+        worker_thread.join(timeout=5)
 
 # Create database tables
 Base.metadata.create_all(bind=engine)

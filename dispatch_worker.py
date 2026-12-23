@@ -1,5 +1,6 @@
 
 import time
+import threading
 from datetime import datetime
 
 from database import SessionLocal
@@ -25,18 +26,15 @@ def process_dispatch_jobs():
                 db.commit()
                 continue
 
-            # Stop dispatching if a rider has accepted.
             if order.rider_id is not None:
                 job.status = "DONE"
                 job.processed_at = datetime.utcnow()
                 db.commit()
                 continue
 
-            # Only paid orders can be dispatched.
             if order.payment_status != "PAID":
                 continue
 
-            # Check whether an existing offer is still active.
             active_offer = db.query(DispatchOffer).filter(
                 DispatchOffer.order_id == order.id,
                 DispatchOffer.status == "PENDING",
@@ -46,7 +44,6 @@ def process_dispatch_jobs():
             if active_offer:
                 continue
 
-            # Expire old offers before finding another rider.
             expired_offers = db.query(DispatchOffer).filter(
                 DispatchOffer.order_id == order.id,
                 DispatchOffer.status == "PENDING",
@@ -58,7 +55,6 @@ def process_dispatch_jobs():
 
             db.commit()
 
-            # Find the nearest available rider.
             result = find_nearest_rider(db, order.id)
 
             if result:
@@ -68,7 +64,8 @@ def process_dispatch_jobs():
                 )
             else:
                 print(
-                    f"No eligible rider currently available for order {order.id}."
+                    f"No eligible rider currently available "
+                    f"for order {order.id}."
                 )
 
     except Exception as error:
@@ -79,9 +76,19 @@ def process_dispatch_jobs():
         db.close()
 
 
-if __name__ == "__main__":
-    print("Tomato Live Dispatch Worker started.")
+def run_worker(stop_event):
+    print("Tomato Live Background Dispatch Worker started.")
 
-    while True:
+    while not stop_event.is_set():
         process_dispatch_jobs()
-        time.sleep(3)
+        stop_event.wait(3)
+
+
+if __name__ == "__main__":
+    stop_event = threading.Event()
+
+    try:
+        run_worker(stop_event)
+    except KeyboardInterrupt:
+        stop_event.set()
+        print("Dispatch worker stopped.")
