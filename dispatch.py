@@ -38,10 +38,10 @@ def find_nearest_rider(db: Session, order_id: int):
         Order.id == order_id
     ).first()
 
-    if not order:
+    if not order or order.payment_status != "PAID":
         return None
 
-    if order.payment_status != "PAID":
+    if order.rider_id is not None:
         return None
 
     restaurant = db.query(Restaurant).filter(
@@ -51,15 +51,26 @@ def find_nearest_rider(db: Session, order_id: int):
     if not restaurant:
         return None
 
-    cutoff_time = datetime.utcnow() - timedelta(seconds=60)
+    now = datetime.utcnow()
+    cutoff_time = now - timedelta(seconds=60)
 
+    # Check whether an unexpired offer already exists.
+    active_offer = db.query(DispatchOffer).filter(
+        DispatchOffer.order_id == order_id,
+        DispatchOffer.status == "PENDING",
+        DispatchOffer.expires_at > now
+    ).first()
+
+    if active_offer:
+        return None
+
+    # Get recently active and available riders.
     riders = db.query(Rider).filter(
-        Rider.available == True,
+        Rider.available.is_(True),
         Rider.last_seen >= cutoff_time
     ).all()
 
-    
-      # Avoid riders who have already received an offer for this order.
+    # Exclude riders who already received an offer for this order.
     previous_offers = db.query(DispatchOffer.rider_id).filter(
         DispatchOffer.order_id == order_id
     ).all()
@@ -73,6 +84,10 @@ def find_nearest_rider(db: Session, order_id: int):
         if rider.id in already_offered:
             continue
 
+        if rider.latitude is None or rider.longitude is None:
+            continue
+
+        # Count the rider's currently active orders.
         active_orders = db.query(Order).filter(
             Order.rider_id == rider.id,
             Order.status.in_([
@@ -92,13 +107,14 @@ def find_nearest_rider(db: Session, order_id: int):
             rider.longitude
         )
 
-        # Initial dispatch radius: 5 kilometres.
+        # Dispatch radius: 5 kilometres.
         if distance <= 5:
             eligible_riders.append((distance, rider))
 
     if not eligible_riders:
         return None
 
+    # Select the nearest available rider.
     eligible_riders.sort(key=lambda item: item[0])
 
     nearest_distance, nearest_rider = eligible_riders[0]
@@ -107,7 +123,7 @@ def find_nearest_rider(db: Session, order_id: int):
         order_id=order.id,
         rider_id=nearest_rider.id,
         status="PENDING",
-        expires_at=datetime.utcnow() + timedelta(seconds=30)
+        expires_at=now + timedelta(seconds=30)
     )
 
     db.add(offer)

@@ -17,6 +17,7 @@ def process_dispatch_jobs():
         ).all()
 
         for job in jobs:
+
             order = db.query(Order).filter(
                 Order.id == job.order_id
             ).first()
@@ -26,28 +27,34 @@ def process_dispatch_jobs():
                 db.commit()
                 continue
 
+            # Stop dispatch if a rider has already accepted.
             if order.rider_id is not None:
                 job.status = "DONE"
                 job.processed_at = datetime.utcnow()
                 db.commit()
                 continue
 
+            # Only paid orders can be dispatched.
             if order.payment_status != "PAID":
                 continue
 
+            now = datetime.utcnow()
+
+            # Check for an active offer.
             active_offer = db.query(DispatchOffer).filter(
                 DispatchOffer.order_id == order.id,
                 DispatchOffer.status == "PENDING",
-                DispatchOffer.expires_at > datetime.utcnow()
+                DispatchOffer.expires_at > now
             ).first()
 
             if active_offer:
                 continue
 
+            # Expire old offers.
             expired_offers = db.query(DispatchOffer).filter(
                 DispatchOffer.order_id == order.id,
                 DispatchOffer.status == "PENDING",
-                DispatchOffer.expires_at <= datetime.utcnow()
+                DispatchOffer.expires_at <= now
             ).all()
 
             for offer in expired_offers:
@@ -55,6 +62,7 @@ def process_dispatch_jobs():
 
             db.commit()
 
+            # Find and offer the order to the nearest eligible rider.
             result = find_nearest_rider(db, order.id)
 
             if result:
