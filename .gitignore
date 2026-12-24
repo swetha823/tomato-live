@@ -19,3 +19,4 @@ venv/
 # Test cache
 .pytest_cache/
 .coverage
+generate_signature.py
